@@ -17,6 +17,14 @@ go run .
 
 Listens on `:8081` by default.
 
+### With local config (gitignored)
+
+Create `local/env` (template below) and run:
+
+```sh
+./start.sh
+```
+
 ## Environment variables
 
 | Variable | Default | Description |
@@ -29,9 +37,21 @@ Listens on `:8081` by default.
 | `LOG_RESPONSE` | `true` | Log backend response body |
 | `LOG_REQUEST` | `off` | Request logging: `on`, `off`, `detailed` |
 | `LOG_WS_EVENTS` | `false` | Log WebSocket messages |
-| `TZ` | `UTC` | Timezone |
 
-Load `.env` manually for dev (gitignored, never commit it).
+## Local config (`local/env`)
+
+Not committed — gitignored. Example:
+
+```sh
+API_BASE_URL="http://api-collection:8080"
+SECONDARY_BASE_URL="http://192.168.100.227:8080"
+DATASTORE="todo"
+LISTEN_ADDR=":8082"
+SHOW_BARRIER="false"
+LOG_RESPONSE="true"
+LOG_REQUEST="off"
+LOG_WS_EVENTS="false"
+```
 
 ## Routes
 
@@ -67,7 +87,7 @@ go vet ./...
 go test -count=1 ./...
 ```
 
-Or use `./run.sh` (gofmt + vet + test, then start the app).
+Or use `./start.sh` (gofmt + vet + test, then start the app).
 
 ## Docker
 
@@ -96,7 +116,6 @@ services:
       LOG_RESPONSE: "${LOG_RESPONSE:-true}"
       LOG_REQUEST: "${LOG_REQUEST:-off}"
       LOG_WS_EVENTS: "${LOG_WS_EVENTS:-false}"
-      TZ: "${TZ:-UTC}"
     labels:
       net.unraid.docker.webui: "http://[IP]:[PORT:8082]"
       net.unraid.docker.icon: "https://raw.githubusercontent.com/gthrepwood/allday_web/main/icon.png"
@@ -120,11 +139,11 @@ docker run -p 8082:8082 -e API_BASE_URL=https://api.lugu.mywire.org allday_web:l
 
 1. Start the backend (`api_collection`).
 2. Create an account (`POST /newuser` with admin token).
-3. Start this frontend (`go run .`).
+3. Start this frontend (`go run .` or `./start.sh`).
 4. Open `/login`, log in, then manage todos at `/list`.
 
 ## Security notes
 
 - No secrets, passwords, or API keys are hardcoded.
 - Internal IPs appear only as defaults and can be overridden via env vars.
-- `.env` is gitignored — never commit it.
+- `.env` and `local/` are gitignored — never commit them.

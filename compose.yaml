@@ -13,7 +13,7 @@ services:
       DATASTORE: "${DATASTORE:-todo}"
       LISTEN_ADDR: ":8082"
       SHOW_BARRIER: "${SHOW_BARRIER:-false}"
-      LOG_RESPONSE: "${LOG_RESPONSE:-true}"
+      LOG_RESPONSE: "${LOG_RESPONSE:-false}"
       LOG_REQUEST: "${LOG_REQUEST:-off}"
       LOG_WS_EVENTS: "${LOG_WS_EVENTS:-false}"
       TZ: "${TZ:-UTC}"

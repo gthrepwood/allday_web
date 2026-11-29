@@ -11,7 +11,7 @@ Simple frontend for todo app backend services. Go project.
 - `go test ./...` — run all tests
 - `go test -run <TestName> ./...` — run a single test by name
 - `go test -count=1 ./...` — run tests without cache
-- `./run.sh` — run gofmt + vet + test, then start the app
+- `./start.sh` — run gofmt + vet + test, then start the app
 - `./docker_push.sh` — bump VERSION patch, build & push docker image
 
 ## Layout

@@ -24,16 +24,16 @@ import (
 )
 
 const (
-	defaultBaseURL = "http://192.168.100.135:8080"
-	//	defaultBaseURL   = "https://api.lugu.mywire.org"
+	defaultBaseURL   = ""
 	sessionCookie    = "allday_session"
-	defaultSecondary = "http://192.168.100.227:8080"
+	defaultSecondary = ""
 	defaultDatastore = "todo"
 )
 
 var (
 	baseURL          string
 	secondaryBaseURL string
+	activeBackend    string
 	datastore        string
 	templates        *template.Template
 	sessions         = make(map[string]*session)
@@ -76,14 +76,16 @@ type session struct {
 }
 
 type pageData struct {
-	Error    string
-	Message  string
-	ID       string
-	Key      string
-	Text     string
-	Fields   map[string]string
-	Backend  string
-	Username string
+	Error     string
+	Message   string
+	ID        string
+	Key       string
+	Text      string
+	Fields    map[string]string
+	Backend   string
+	Secondary string
+	Active    string
+	Username  string
 }
 
 type record struct {
@@ -117,6 +119,7 @@ func main() {
 	if baseURL == "" {
 		baseURL = defaultBaseURL
 	}
+	activeBackend = baseURL
 	version = readVersion()
 	templates, err = template.ParseGlob("templates/*.html")
 	if err != nil {
@@ -141,7 +144,7 @@ func main() {
 
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {
-		addr = ":8081"
+		addr = ":8082"
 	}
 	log.Printf("allday_web v%s listening on %s (backend %s)", version, addr, baseURL)
 	if err := http.ListenAndServe(addr, loggingMiddleware(mux)); err != nil {
@@ -178,8 +181,10 @@ func adminHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, "admin.html", pageData{
-		Backend:  baseURL,
-		Username: s.Username,
+		Backend:   baseURL,
+		Secondary: secondaryBaseURL,
+		Active:    activeBackend,
+		Username:  s.Username,
 	})
 }
 
@@ -890,17 +895,28 @@ func doRequest(method, path, token string, body any) ([]byte, error) {
 
 	var respBody []byte
 	var respErr error
+	usedSecondary := false
 	// Try primary backend first.
 	respBody, respErr = doRequestOnce(ctx, method, baseURL+path, token, body, r)
 	if respErr != nil && (errors.Is(respErr, context.DeadlineExceeded) || errors.Is(respErr, context.Canceled)) {
 		log.Printf("primary backend %s %s timed out, falling back to %s", method, path, secondaryBaseURL)
 		logBarrier()
+		usedSecondary = true
 		ctx2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel2()
 		respBody, respErr = doRequestOnce(ctx2, method, secondaryBaseURL+path, token, body, r)
 	}
 	if respErr != nil {
 		return nil, respErr
+	}
+	if usedSecondary {
+		mu.Lock()
+		activeBackend = secondaryBaseURL
+		mu.Unlock()
+	} else {
+		mu.Lock()
+		activeBackend = baseURL
+		mu.Unlock()
 	}
 	if logResponse {
 		log.Printf("<- backend %s %s status=ok body=%s", method, path, respBody)
