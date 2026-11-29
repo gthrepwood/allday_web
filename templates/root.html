@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>allday · todo frontend</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 16px; line-height: 1.5; color: #1a1a1a; background: #fafafa; }
+  h1 { font-size: 1.5rem; margin: 0 0 8px 0; }
+  h2 { font-size: 1.15rem; margin: 24px 0 8px 0; color: #333; }
+  p { margin: 6px 0; }
+  a { color: #2563eb; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .container { max-width: 700px; margin: 0 auto; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin: 12px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+  .btn, button { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block; margin: 4px 4px 4px 0; }
+  .btn:hover, button:hover { background: #1d4ed8; }
+  .btn.ghost { background: #f3f4f6; color: #374151; }
+  .btn.ghost:hover { background: #e5e7eb; }
+  input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; margin-top: 4px; }
+  input:focus { outline: none; border-color: #2563eb; }
+  label { display: block; font-size: 14px; font-weight: 500; margin: 10px 0 4px 0; }
+  form p { margin: 6px 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid #e5e7eb; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; }
+  tr:hover { background: #f9fafb; }
+  .done-line { text-decoration: line-through; color: #9ca3af; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 12px; background: #e5e7eb; color: #374151; }
+  .badge.done { background: #dcfce7; color: #166534; }
+  .flash { padding: 10px 12px; border-radius: 8px; margin: 8px 0; font-size: 14px; }
+  .flash.ok { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+  .flash.err { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: #f3f4f6; padding: 2px 6px; border-radius: 4px; }
+  .nav { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  table.backend { font-size: 13px; }
+  table.backend td, table.backend th { padding: 6px 8px; }
+  @media (max-width: 480px) {
+    body { padding: 12px; }
+    h1 { font-size: 1.25rem; }
+    table { font-size: 13px; }
+    th, td { padding: 8px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>allday · todo frontend</h1>
+  <div class="card">
+    {{if .Username}}
+    <p>Logged in as <strong>{{.Username}}</strong> &nbsp; <a href="/logout" class="btn ghost">Logout</a></p>
+    {{else}}
+    <p>Not logged in.</p>
+    {{end}}
+    <p>Backend: <code>{{.Backend}}</code></p>
+  </div>
+
+  <div class="card">
+    <h2>Todo</h2>
+    <p><a href="/list" class="btn">Todo list</a> &nbsp; <a href="/add" class="btn">Add todo</a></p>
+  </div>
+
+  <div class="card">
+    <h2>Quick add</h2>
+    <form method="post" action="/add">
+      <label>Todo text <input name="text" required autofocus></label>
+      <button type="submit">Add</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Admin functions</h2>
+    <p><a href="/admin" class="btn">Admin page</a></p>
+    <p>
+      <a href="{{.Backend}}/newuser" class="btn ghost">Create account</a>
+      <a href="{{.Backend}}/setupdatastore" class="btn ghost">Setup datastore</a>
+      <a href="{{.Backend}}/datastore/access" class="btn ghost">Datastore access</a>
+    </p>
+    <p><em>These require the admin token from the backend.</em></p>
+  </div>
+
+  <div class="card">
+    <h2>Major backend functions (from api_collection)</h2>
+    <table class="backend">
+      <tr><th>Endpoint</th><th>Method</th><th>Auth</th><th>Description</th></tr>
+      <tr><td>/login</td><td>POST</td><td>No</td><td>Returns bearer token</td></tr>
+      <tr><td>/whoami</td><td>GET</td><td>Bearer</td><td>Return logged-in username</td></tr>
+      <tr><td>/newuser</td><td>POST</td><td>Admin</td><td>Create an account</td></tr>
+      <tr><td>/addkey</td><td>POST</td><td>Bearer</td><td>Store key/value</td></tr>
+      <tr><td>/delete</td><td>DELETE</td><td>Bearer</td><td>Remove records by key or id</td></tr>
+      <tr><td>/update</td><td>PATCH</td><td>Bearer</td><td>Update a key's value</td></tr>
+      <tr><td>/get</td><td>GET</td><td>Bearer</td><td>Return values for key</td></tr>
+      <tr><td>/getdatastore</td><td>GET</td><td>Bearer</td><td>Return all records + rules</td></tr>
+      <tr><td>/keysindatastore</td><td>GET</td><td>Bearer</td><td>Return unique keys</td></tr>
+      <tr><td>/setupdatastore</td><td>GET/POST</td><td>Bearer</td><td>Configure uniqueness rules</td></tr>
+      <tr><td>/getdatastorews</td><td>GET</td><td>Bearer</td><td>WebSocket stream of events</td></tr>
+      <tr><td>/settings</td><td>GET/POST</td><td>Bearer</td><td>Return/update runtime settings</td></tr>
+      <tr><td>/refresh</td><td>GET</td><td>No</td><td>Force re-read settings from disk</td></tr>
+      <tr><td>/datastore/access</td><td>POST</td><td>Admin</td><td>Update datastore read/write access</td></tr>
+      <tr><td>/time</td><td>GET</td><td>No</td><td>Current UTC time</td></tr>
+      <tr><td>/docs</td><td>GET</td><td>No</td><td>Swagger UI</td></tr>
+      <tr><td>/openapi.json</td><td>GET</td><td>No</td><td>OpenAPI 3.0 spec</td></tr>
+      <tr><td>/getdefaults</td><td>GET</td><td>No</td><td>Return defaults file</td></tr>
+    </table>
+  </div>
+</div>
+</body>
+</html>

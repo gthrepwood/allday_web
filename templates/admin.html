@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin · allday</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 12px; line-height: 1.4; color: #1a1a1a; background: #f5f7fa; font-size: 13px; }
+  h1 { font-size: 1.1rem; margin: 0 0 6px 0; }
+  h2 { font-size: 0.95rem; margin: 14px 0 6px 0; color: #333; border-bottom: 1px solid #e5e7eb; padding-bottom: 3px; }
+  p { margin: 4px 0; font-size: 12.5px; }
+  a { color: #2563eb; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .container { max-width: 800px; margin: 0 auto; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin: 8px 0; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+  .btn, button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; text-decoration: none; display: inline-block; margin: 3px 4px 3px 0; }
+  .btn:hover, button:hover { background: #1d4ed8; }
+  .btn.ghost { background: #f1f5f9; color: #475569; }
+  .btn.ghost:hover { background: #e2e8f0; }
+  input, select, textarea { width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px; margin-top: 3px; }
+  input:focus { outline: none; border-color: #2563eb; }
+  label { display: block; font-size: 12px; font-weight: 500; margin: 7px 0 2px 0; color: #334155; }
+  label.small { font-weight: normal; font-size: 11px; color: #64748b; }
+  label.checkbox { display: flex; align-items: center; gap: 6px; font-weight: normal; margin: 6px 0 0 0; font-size: 12px; }
+  label.checkbox input { width: auto; margin: 0; }
+  form p { margin: 4px 0; }
+  .result { margin-top: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; max-height: 240px; overflow: auto; white-space: pre-wrap; color: #334155; }
+  .meta { font-size: 11px; color: #64748b; margin-top: 1px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .row label { margin: 0; min-width: 90px; }
+  .row input { width: auto; flex: 1; min-width: 120px; }
+  .row .btn { margin-left: 0; }
+  @media (max-width: 480px) {
+    body { padding: 10px; }
+    h1 { font-size: 1rem; }
+    .card { padding: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Admin functions</h1>
+  <p class="meta">Backend: <code>{{.Backend}}</code> &nbsp;|&nbsp; Logged in as <strong>{{.Username}}</strong></p>
+
+  <div class="card">
+    <h2>Admin token</h2>
+    <p>Enter your admin token. It is remembered in browser storage (30 min).</p>
+    <div class="row">
+      <label>Admin token</label>
+      <input name="admin_token" id="admin_token" autofocus>
+      <button type="button" onclick="saveToken()">Save</button>
+    </div>
+    <p id="tokenStatus" style="color:#166534;font-size:11px"></p>
+  </div>
+
+  <div class="card">
+    <h2>1. Create account (/newuser)</h2>
+    <p class="meta">Requires admin token.</p>
+    <div class="row">
+      <label>Username</label>
+      <input name="username" id="nu_username" required>
+    </div>
+    <div class="row">
+      <label>Password</label>
+      <input name="password" id="nu_password" required type="password">
+    </div>
+    <button type="button" onclick="callBackend('/newuser', 'POST', {'token': getToken(), 'username': document.getElementById('nu_username').value, 'password': document.getElementById('nu_password').value})">Create account</button>
+  </div>
+
+  <div class="card">
+    <h2>2. Setup datastore (/setupdatastore)</h2>
+    <p class="meta">Requires bearer token.</p>
+    <div class="row">
+      <label>Datastore</label>
+      <input name="datastore" id="sd_datastore" value="todo">
+    </div>
+    <label class="checkbox"><input type="checkbox" name="key_unique" id="sd_key_unique"> Key unique</label>
+    <label class="checkbox"><input type="checkbox" name="value_unique" id="sd_value_unique"> Value unique</label>
+    <label class="checkbox"><input type="checkbox" name="key_value_unique" id="sd_key_value_unique"> Key+value unique</label>
+    <button type="button" onclick="callBackendWithSession('/setupdatastore', 'POST', {'datastore': document.getElementById('sd_datastore').value, 'key_unique': document.getElementById('sd_key_unique').checked, 'value_unique': document.getElementById('sd_value_unique').checked, 'key_value_unique': document.getElementById('sd_key_value_unique').checked})">Setup datastore</button>
+  </div>
+
+  <div class="card">
+    <h2>3. Datastore access (/datastore/access)</h2>
+    <p class="meta">Requires admin token.</p>
+    <div class="row">
+      <label>Datastore</label>
+      <input name="datastore" id="da_datastore" value="todo">
+    </div>
+    <div class="row">
+      <label>Read users</label>
+      <input name="read" id="da_read" value="allday" placeholder="comma-separated">
+    </div>
+    <div class="row">
+      <label>Write users</label>
+      <input name="write" id="da_write" value="allday" placeholder="comma-separated">
+    </div>
+    <button type="button" onclick="callBackend('/datastore/access', 'POST', {'token': getToken(), 'datastore': document.getElementById('da_datastore').value, 'read': document.getElementById('da_read').value.split(','), 'write': document.getElementById('da_write').value.split(',')})">Set access</button>
+  </div>
+
+  <div class="card">
+    <h2>4. Get defaults (/getdefaults)</h2>
+    <p class="meta">No auth required.</p>
+    <div class="row">
+      <label>Topic</label>
+      <input name="topic" id="gd_topic" value="todo">
+      <button type="button" onclick="callBackendNoToken('/getdefaults?topic=' + encodeURIComponent(document.getElementById('gd_topic').value), 'GET')">Get defaults</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. Refresh settings (/refresh)</h2>
+    <p class="meta">No auth required.</p>
+    <button type="button" onclick="callBackendWithSession('/refresh', 'GET')">Refresh settings</button>
+  </div>
+
+  <div class="card">
+    <h2>6. Settings (/settings)</h2>
+    <p class="meta">Requires bearer token. Pre-filled from server on load.</p>
+    <div class="row">
+      <label>Port</label>
+      <input name="port" id="st_port" type="number">
+    </div>
+    <div class="row">
+      <label>Admin URL</label>
+      <input name="admin_url" id="st_admin_url">
+    </div>
+    <div class="row">
+      <label>Upstream addr</label>
+      <input name="upstream_addr" id="st_upstream_addr">
+    </div>
+    <div class="row">
+      <label>Upstream ID</label>
+      <input name="upstream_id" id="st_upstream_id">
+    </div>
+    <label class="checkbox"><input type="checkbox" name="log_requests" id="st_log_requests"> Log requests</label>
+    <button type="button" onclick="saveSettings()">Save settings</button>
+  </div>
+
+  <div id="adminResult" class="result"></div>
+
+  <p><a href="/list" class="btn ghost">Back to todo list</a></p>
+</div>
+
+<script>
+  var adminInput = document.getElementById('admin_token');
+  var tokenStatus = document.getElementById('tokenStatus');
+
+  (function () {
+    try {
+      adminInput.value = getToken();
+    } catch (e) {}
+      adminInput.addEventListener('change', function () {
+        saveTokenWithTTL(30 * 60 * 1000);
+      });
+  })();
+
+  window.saveToken = function () {
+    saveTokenWithTTL(30 * 60 * 1000);
+  };
+
+  window.getToken = function () {
+    try {
+      var raw = localStorage.getItem('allday_admin_token');
+      if (!raw) return '';
+      var entry = JSON.parse(raw);
+      if (entry && entry.expiry && Date.now() > entry.expiry) {
+        localStorage.removeItem('allday_admin_token');
+        return '';
+      }
+      return entry && entry.value ? entry.value : '';
+    } catch (e) { return ''; }
+  };
+
+  function saveTokenWithTTL(ms) {
+    try {
+      var entry = { value: adminInput.value, expiry: Date.now() + ms };
+      localStorage.setItem('allday_admin_token', JSON.stringify(entry));
+    } catch (e) {}
+    tokenStatus.textContent = 'Token saved (expires in 30 min).';
+  }
+
+  function showResult(msg) {
+    var el = document.getElementById('adminResult');
+    el.textContent = msg;
+  }
+
+  window.callBackend = function (path, method, body) {
+    showResult('Calling ' + path + '...');
+    var token = getToken();
+    if (!token) {
+      showResult('Please enter admin token first.');
+      return;
+    }
+    var init = { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token } };
+    if (body) {
+      body.path = path;
+      body.method = method || 'POST';
+      init.body = JSON.stringify(body);
+    } else {
+      init.body = JSON.stringify({ path: path, method: method || 'POST' });
+    }
+    fetch('/admin/call', init).then(function (resp) {
+      return resp.text().then(function (text) {
+        showResult('Status: ' + resp.status + '\n' + text);
+      });
+    }).catch(function (err) {
+      showResult('Error: ' + err);
+    });
+  };
+
+  window.callBackendNoToken = function (path, method) {
+    showResult('Calling ' + path + '...');
+    var init = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+    init.body = JSON.stringify({ path: path, method: method || 'GET' });
+    fetch('/admin/call', init).then(function (resp) {
+      return resp.text().then(function (text) {
+        showResult('Status: ' + resp.status + '\n' + text);
+      });
+    }).catch(function (err) {
+      showResult('Error: ' + err);
+    });
+  };
+
+  window.callBackendWithSession = function (path, method, body) {
+    showResult('Calling ' + path + '...');
+    var init = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+    if (body) {
+      body.path = path;
+      body.method = method || 'POST';
+      init.body = JSON.stringify(body);
+    } else {
+      init.body = JSON.stringify({ path: path, method: method || 'POST' });
+    }
+    fetch('/admin/call', init).then(function (resp) {
+      return resp.text().then(function (text) {
+        showResult('Status: ' + resp.status + '\n' + text);
+      });
+    }).catch(function (err) {
+      showResult('Error: ' + err);
+    });
+  };
+
+  window.fetchSettings = function () {
+    showResult('Loading /settings...');
+    fetch('/settings', { method: 'GET', headers: { 'Content-Type': 'application/json' } }).then(function (resp) {
+      return resp.text().then(function (text) {
+        if (resp.status === 200) {
+          try {
+            var s = JSON.parse(text);
+            document.getElementById('st_port').value = s.port || '';
+            document.getElementById('st_admin_url').value = s.admin_url || '';
+            document.getElementById('st_upstream_addr').value = s.upstream_addr || '';
+            document.getElementById('st_upstream_id').value = s.upstream_id || '';
+            document.getElementById('st_log_requests').checked = s.log_requests === true;
+            showResult('Settings loaded.');
+          } catch (e) {
+            showResult('Error parsing settings: ' + e);
+          }
+        } else {
+          showResult('Status: ' + resp.status + '\n' + text);
+        }
+      });
+    }).catch(function (err) {
+      showResult('Error: ' + err);
+    });
+  };
+
+  window.saveSettings = function () {
+    var body = {};
+    var port = document.getElementById('st_port').value;
+    var admin_url = document.getElementById('st_admin_url').value;
+    var upstream_addr = document.getElementById('st_upstream_addr').value;
+    var upstream_id = document.getElementById('st_upstream_id').value;
+    var log_requests = document.getElementById('st_log_requests').checked;
+    if (port) body.port = parseInt(port, 10);
+    if (admin_url) body.admin_url = admin_url;
+    if (upstream_addr) body.upstream_addr = upstream_addr;
+    if (upstream_id) body.upstream_id = upstream_id;
+    body.log_requests = log_requests;
+    showResult('Saving /settings...');
+    fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (resp) {
+      return resp.text().then(function (text) {
+        showResult('Status: ' + resp.status + '\n' + text);
+      });
+    }).catch(function (err) {
+      showResult('Error: ' + err);
+    });
+  };
+
+  document.addEventListener('DOMContentLoaded', fetchSettings);
+  if (document.readyState !== 'loading') {
+    fetchSettings();
+  }
+</script>
+</body>
+</html>

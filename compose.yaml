@@ -1,0 +1,22 @@
+services:
+  allday-web:
+    image: docker.io/gthrepwood/allday_web:latest
+    container_name: allday-web
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8082}:8082"
+    volumes:
+      - /mnt/user/appdata/allday-web:/data
+    environment:
+      API_BASE_URL: "${API_BASE_URL:-http://api-collection:8080}"
+      SECONDARY_BASE_URL: "${SECONDARY_BASE_URL:-http://192.168.100.227:8080}"
+      DATASTORE: "${DATASTORE:-todo}"
+      LISTEN_ADDR: ":8082"
+      SHOW_BARRIER: "${SHOW_BARRIER:-false}"
+      LOG_RESPONSE: "${LOG_RESPONSE:-true}"
+      LOG_REQUEST: "${LOG_REQUEST:-off}"
+      LOG_WS_EVENTS: "${LOG_WS_EVENTS:-false}"
+      TZ: "${TZ:-UTC}"
+    labels:
+      net.unraid.docker.webui: "http://[IP]:[PORT:8082]"
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/gthrepwood/allday_web/main/icon.png"
