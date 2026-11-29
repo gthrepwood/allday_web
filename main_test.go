@@ -186,8 +186,8 @@ func TestLogoutHandler(t *testing.T) {
 }
 
 func TestLogRequest(t *testing.T) {
-	logRequest(http.MethodGet, "/login", "", "")
-	logRequest(http.MethodPost, "/addkey", "tok", `{"datastore":"todo","key":"x","value":"y"}`)
+	logBackendRequest(http.MethodGet, "/login", "", "")
+	logBackendRequest(http.MethodPost, "/addkey", "tok", `{"datastore":"todo","key":"x","value":"y"}`)
 }
 
 func TestDoRequestError(t *testing.T) {

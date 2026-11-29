@@ -248,6 +248,21 @@
       rows.forEach(function (row) {
         todoBody.appendChild(row);
       });
+      dedupeRows();
+    }
+
+    function dedupeRows() {
+      if (!todoBody) return;
+      var seen = {};
+      var rows = Array.from(todoBody.querySelectorAll('tr[data-id]'));
+      rows.forEach(function (row) {
+        var id = row.getAttribute('data-id');
+        if (seen[id]) {
+          row.remove();
+        } else {
+          seen[id] = true;
+        }
+      });
     }
 
     function updateRow(rec) {
