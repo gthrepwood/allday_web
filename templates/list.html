@@ -100,7 +100,7 @@
       </td>
       <td class="actions">
         <a href="/update?id={{.ID}}">Edit</a>
-        <a href="/delete?id={{.ID}}" onclick="return confirm('Delete this todo?')">Delete</a>
+        <a href="/delete?id={{.ID}}">Delete</a>
       </td>
     </tr>
     {{end}}
@@ -231,7 +231,7 @@
         '</td>' +
         '<td class="actions">' +
         '  <a href="/update?id=' + escapeHtml(id) + '">Edit</a>' +
-        '  <a href="/delete?id=' + escapeHtml(id) + '" onclick="return confirm(\'Delete this todo?\')">Delete</a>' +
+        '  <a href="/delete?id=' + escapeHtml(id) + '">Delete</a>' +
         '</td>';
 
       todoBody.appendChild(tr);
@@ -293,7 +293,7 @@
         '</td>' +
         '<td class="actions">' +
         '  <a href="/update?id=' + escapeHtml(id) + '">Edit</a>' +
-        '  <a href="/delete?id=' + escapeHtml(id) + '" onclick="return confirm(\'Delete this todo?\')">Delete</a>' +
+        '  <a href="/delete?id=' + escapeHtml(id) + '">Delete</a>' +
         '</td>';
     }
 
