@@ -19,6 +19,9 @@ coverage.xml
 *.coverprofile
 profile.cov
 
+# Built binary
+allday_web
+
 # Dependency directories (remove the comment below to include it)
 # vendor/
 

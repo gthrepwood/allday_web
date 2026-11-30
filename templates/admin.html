@@ -123,6 +123,10 @@
       <input name="port" id="st_port" type="number">
     </div>
     <div class="row">
+      <label>Web URL</label>
+      <input name="web_url" id="st_web_url">
+    </div>
+    <div class="row">
       <label>Admin URL</label>
       <input name="admin_url" id="st_admin_url">
     </div>
@@ -250,6 +254,7 @@
           try {
             var s = JSON.parse(text);
             document.getElementById('st_port').value = s.port || '';
+            document.getElementById('st_web_url').value = s.web || '';
             document.getElementById('st_admin_url').value = s.admin_url || '';
             document.getElementById('st_upstream_addr').value = s.upstream_addr || '';
             document.getElementById('st_upstream_id').value = s.upstream_id || '';
@@ -270,11 +275,13 @@
   window.saveSettings = function () {
     var body = {};
     var port = document.getElementById('st_port').value;
+    var web_url = document.getElementById('st_web_url').value;
     var admin_url = document.getElementById('st_admin_url').value;
     var upstream_addr = document.getElementById('st_upstream_addr').value;
     var upstream_id = document.getElementById('st_upstream_id').value;
     var log_requests = document.getElementById('st_log_requests').checked;
     if (port) body.port = parseInt(port, 10);
+    if (web_url) body.web = web_url;
     if (admin_url) body.admin_url = admin_url;
     if (upstream_addr) body.upstream_addr = upstream_addr;
     if (upstream_id) body.upstream_id = upstream_id;

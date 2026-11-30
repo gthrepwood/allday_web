@@ -274,6 +274,19 @@ func proxyToBackend(w http.ResponseWriter, path, method string, body io.Reader, 
 			token = s.Token
 		}
 	}
+	var bodyStr string
+	var bodyReader io.Reader = body
+	if body != nil {
+		bodyBytes, err := io.ReadAll(body)
+		if err != nil {
+			return err
+		}
+		bodyStr = string(bodyBytes)
+		bodyReader = bytes.NewReader(bodyBytes)
+		logBackendRequest(method, path, token, bodyStr)
+	} else {
+		logBackendRequest(method, path, token, "")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var u *url.URL
@@ -286,7 +299,7 @@ func proxyToBackend(w http.ResponseWriter, path, method string, body io.Reader, 
 		// body is JSON already; no query manipulation needed
 		_ = q
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, method, u.String(), body)
+	httpReq, err := http.NewRequestWithContext(ctx, method, u.String(), bodyReader)
 	if err != nil {
 		return err
 	}

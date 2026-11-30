@@ -128,6 +128,17 @@ docker login
 ./docker_push.sh   # bumps VERSION, pushes :<version> and :latest
 ```
 
+### Update on Unraid
+
+After pushing a new image:
+
+```sh
+docker pull docker.io/gthrepwood/allday_web:latest
+docker restart allday-web
+```
+
+Or in Unraid Web UI: Docker tab → container → **Restart**.
+
 ### Build & run locally
 
 ```sh
