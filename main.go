@@ -86,6 +86,7 @@ type pageData struct {
 	Secondary string
 	Active    string
 	Username  string
+	Datastore string
 }
 
 type record struct {
@@ -93,6 +94,7 @@ type record struct {
 	Key     string `json:"key"`
 	Value   string `json:"value"`
 	AddedAt string `json:"added_at"`
+	Owner   string `json:"owner"`
 }
 
 type datastoreResp struct {
@@ -102,10 +104,11 @@ type datastoreResp struct {
 }
 
 type todoItem struct {
-	ID   string
-	Key  string
-	Text string
-	Done bool
+	ID    string
+	Key   string
+	Text  string
+	Done  bool
+	Owner string
 }
 
 type listData struct {
@@ -130,7 +133,10 @@ func main() {
 	mux.HandleFunc("/", rootHandler)
 	mux.HandleFunc("/admin", adminHandler)
 	mux.HandleFunc("/admin/call", adminProxyHandler)
+	mux.HandleFunc("/newuser", newUserHandler)
 	mux.HandleFunc("/getdefaults", getDefaultsHandler)
+	mux.HandleFunc("/getdatastore", requireAuth(getDatastoreHandler))
+	mux.HandleFunc("/keysindatastore", requireAuth(keysInDatastoreHandler))
 	mux.HandleFunc("/refresh", refreshHandler)
 	mux.HandleFunc("/settings", requireAuth(settingsHandler))
 	mux.HandleFunc("/ws", wsProxyHandler)
@@ -139,6 +145,7 @@ func main() {
 	mux.HandleFunc("/add", addHandler)
 	mux.HandleFunc("/update", updateHandler)
 	mux.HandleFunc("/delete", deleteHandler)
+	mux.HandleFunc("/rename", renameHandler)
 	mux.HandleFunc("/toggle", toggleHandler)
 	mux.HandleFunc("/logout", logoutHandler)
 
@@ -266,6 +273,38 @@ func adminProxyHandler(w http.ResponseWriter, r *http.Request) {
 	w.Write(respBody)
 }
 
+func newUserHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		Token    string `json:"token"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	if req.Token == "" || strings.TrimSpace(req.Username) == "" || req.Password == "" {
+		http.Error(w, "token, username, and password are required", http.StatusBadRequest)
+		return
+	}
+	payload, err := json.Marshal(map[string]string{
+		"token":    req.Token,
+		"username": req.Username,
+		"password": req.Password,
+	})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := proxyToBackend(w, "/newuser", http.MethodPost, bytes.NewReader(payload), false, r); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+	}
+}
+
 func proxyToBackend(w http.ResponseWriter, path, method string, body io.Reader, setAuth bool, r *http.Request) error {
 	var token string
 	if setAuth {
@@ -335,6 +374,36 @@ func getDefaultsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	path := "/getdefaults?topic=" + url.QueryEscape(topic)
 	if err := proxyToBackend(w, path, http.MethodGet, nil, false, r); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+	}
+}
+
+func getDatastoreHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	datastoreName := r.URL.Query().Get("datastore")
+	if datastoreName == "" {
+		datastoreName = datastore
+	}
+	path := "/getdatastore?datastore=" + url.QueryEscape(datastoreName)
+	if err := proxyToBackend(w, path, http.MethodGet, nil, true, r); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+	}
+}
+
+func keysInDatastoreHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	datastoreName := r.URL.Query().Get("datastore")
+	if datastoreName == "" {
+		datastoreName = datastore
+	}
+	path := "/keysindatastore?datastore=" + url.QueryEscape(datastoreName)
+	if err := proxyToBackend(w, path, http.MethodGet, nil, true, r); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	}
 }
@@ -505,8 +574,10 @@ func listHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pd := pageData{
-		Message: r.URL.Query().Get("message"),
-		Error:   r.URL.Query().Get("error"),
+		Message:   r.URL.Query().Get("message"),
+		Error:     r.URL.Query().Get("error"),
+		Datastore: datastore,
+		Username:  s.Username,
 	}
 
 	body, err := doRequest(http.MethodGet, "/getdatastore?datastore="+datastore, s.Token, nil)
@@ -532,7 +603,7 @@ func listHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func recordToItem(rec record) todoItem {
-	item := todoItem{ID: rec.ID, Key: rec.Key}
+	item := todoItem{ID: rec.ID, Key: rec.Key, Owner: rec.Owner}
 	var tv struct {
 		Text interface{} `json:"text"`
 		Done interface{} `json:"done"`
@@ -802,6 +873,39 @@ func deleteHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("delete result: %s", body)
 	http.Redirect(w, r, "/list?message=deleted", http.StatusFound)
+}
+
+func renameHandler(w http.ResponseWriter, r *http.Request) {
+	s := currentSession(r)
+	if s == nil {
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+	if r.Method == http.MethodGet {
+		render(w, "rename.html", pageData{})
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	oldKey := strings.TrimSpace(r.FormValue("old_key"))
+	newKey := strings.TrimSpace(r.FormValue("new_key"))
+	if oldKey == "" || newKey == "" {
+		render(w, "rename.html", pageData{Error: "old key and new key are required"})
+		return
+	}
+	body, err := doRequest(http.MethodPost, "/rename", s.Token, map[string]string{
+		"datastore": datastore,
+		"old_key":   oldKey,
+		"new_key":   newKey,
+	})
+	if err != nil {
+		render(w, "rename.html", pageData{Error: fmt.Sprintf("rename failed: %v", err)})
+		return
+	}
+	log.Printf("rename result: %s", body)
+	http.Redirect(w, r, "/list?message=renamed", http.StatusFound)
 }
 
 func toggleHandler(w http.ResponseWriter, r *http.Request) {

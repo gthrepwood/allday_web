@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rename list · allday</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 16px; line-height: 1.5; color: #1a1a1a; background: #fafafa; }
+  h2 { font-size: 1.15rem; margin: 0 0 16px 0; color: #333; }
+  .container { max-width: 520px; margin: 0 auto; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+  .btn, button { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block; margin: 4px 4px 4px 0; }
+  .btn:hover, button:hover { background: #1d4ed8; }
+  .btn.ghost { background: #f3f4f6; color: #374151; }
+  .btn.ghost:hover { background: #e5e7eb; }
+  input { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; margin-top: 4px; }
+  input:focus { outline: none; border-color: #2563eb; }
+  label { display: block; font-size: 14px; font-weight: 500; margin: 10px 0 4px 0; }
+  form p { margin: 6px 0; }
+  .flash { padding: 10px 12px; border-radius: 8px; margin: 10px 0; font-size: 14px; }
+  .flash.err { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+  @media (max-width: 480px) { body { padding: 12px; } .card { padding: 16px; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <h2>Rename list</h2>
+    {{if .Error}}<div class="flash err">{{.Error}}</div>{{end}}
+    <p>Enter the current list name and the new name.</p>
+    <form method="post" action="/rename">
+      <label>Current list name</label>
+      <input name="old_key" required autofocus>
+      <label>New list name</label>
+      <input name="new_key" required>
+      <button type="submit" class="btn">Rename</button> &nbsp; <a href="/list" class="btn ghost">Cancel</a>
+    </form>
+  </div>
+</body>
+</html>

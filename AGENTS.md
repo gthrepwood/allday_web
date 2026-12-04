@@ -12,12 +12,12 @@ Simple frontend for todo app backend services. Go project.
 - `go test -run <TestName> ./...` — run a single test by name
 - `go test -count=1 ./...` — run tests without cache
 - `./start.sh` — run gofmt + vet + test, then start the app
-- `./docker_push.sh` — bump VERSION patch, build & push docker image
+- `./docker-push.sh` — bump VERSION patch, build & push docker image
 
 ## Layout
 
 - Single Go module at repo root. `main.go` is the HTTP server entrypoint; HTML templates live in `templates/`.
-- `VERSION` — version file (e.g. `1.000`), read at startup and bumped by `docker_push.sh`.
+- `VERSION` — version file (e.g. `1.000`), read at startup and bumped by `docker-push.sh`.
 - Frontend consumes the todo backend over HTTPS (not in this repo). Backend is `api_collection` served on `https://api.lugu.mywire.org` by default.
 - `.env` is local-only and gitignored; load it manually for dev, never commit it.
 

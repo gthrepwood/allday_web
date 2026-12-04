@@ -47,6 +47,11 @@
   .ws-status.connected { background: #dcfce7; color: #166534; }
   .ws-status.disconnected { background: #fee2e2; color: #991b1b; }
   .ws-status.connecting { background: #fef3c7; color: #92400e; }
+  .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 100; }
+  .modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); z-index: 101; min-width: 360px; max-width: 90vw; }
+  .modal h3 { margin: 0 0 16px 0; font-size: 1.1rem; }
+  .modal .row { margin: 12px 0; }
+  .modal .row:last-child { margin-top: 20px; }
   @media (max-width: 480px) {
     body { padding: 12px; }
     h1 { font-size: 1.25rem; }
@@ -69,16 +74,41 @@
 
   <div class="card">
     <h2>Todo list</h2>
+    <div class="row" style="margin-bottom: 12px;">
+      <label>List</label>
+      <select id="listSelect" style="width: auto; min-width: 200px;"></select>
+      <button type="button" class="btn ghost" id="renameBtn" onclick="openRenameModal()">Rename</button>
+    </div>
     <form method="post" action="/add">
       <div class="row">
-        <!-- <label>Key</label> -->
-        <input name="key" value="list" hidden>
+        <input name="key" value="list" hidden id="addKeyInput">
         <label>Todo text</label>
         <input name="text" required autofocus>
         <button type="submit">Add</button>
       </div>
     </form>
   </div>
+
+  <div id="renameModal" class="modal" style="display: none;">
+    <div class="modal-content">
+      <h3>Rename list</h3>
+      <div id="renameError" class="flash err" style="display: none;"></div>
+      <div id="renameSuccess" class="flash ok" style="display: none;"></div>
+      <div class="row">
+        <label>Current name</label>
+        <input type="text" id="renameOldKey" readonly>
+      </div>
+      <div class="row">
+        <label>New name</label>
+        <input type="text" id="renameNewKey" required autofocus>
+      </div>
+      <div class="row">
+        <button type="button" class="btn" onclick="doRename()">Rename</button>
+        <button type="button" class="btn ghost" onclick="closeRenameModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="modalOverlay" class="modal-overlay" style="display: none;" onclick="closeRenameModal()"></div>
 
   {{if .Items}}
   <table id="todoTable">
@@ -95,7 +125,7 @@
         </form>
       </td>
       <td>
-        <strong>{{.Key}}:</strong> {{if .Done}}<span class="done-line">{{.Text}}</span>{{else}}{{.Text}}{{end}}
+        {{if and .Owner (ne .Owner $.Username)}}<strong>{{.Owner}}/{{.Key}}</strong>:{{else}}<strong>{{.Key}}</strong>:{{end}} {{if .Done}}<span class="done-line">{{.Text}}</span>{{else}}{{.Text}}{{end}}
       </td>
       <td class="actions">
         <a href="/update?id={{.ID}}" title="Edit" aria-label="Edit">✏️</a>
@@ -116,6 +146,8 @@
     var todoBody = document.getElementById('todoBody');
     var emptyState = document.getElementById('emptyState');
     var todoTable = document.getElementById('todoTable');
+    var keyDisplay = {};
+    var currentUser = '{{.Username}}';
     var ws = null;
     var reconnectTimeout = null;
 
@@ -169,6 +201,7 @@
       var result = {
         id: rec.id || rec.ID || '',
         key: rec.key || rec.Key || '',
+        owner: rec.owner || rec.Owner || '',
         text: rec.text || rec.Text || '',
         done: rec.done || rec.Done || false
       };
@@ -193,6 +226,8 @@
         sortTable();
       } else if (action === 'delete' || action === 'removed') {
         removeRow(record.id || record.ID);
+      } else if (action === 'rename') {
+        loadLists();
       } else if (action === 'unknown') {
         console.log('WS unknown message:', data);
       }
@@ -207,6 +242,8 @@
       if (!todoBody) return;
 
       var key = rec.key || rec.Key || '';
+      var owner = rec.owner || '';
+      var dispKey = (owner && owner !== currentUser) ? owner + '/' + key : key;
       var text = rec.text || rec.Text || '';
       var done = rec.done || rec.Done || false;
 
@@ -226,7 +263,7 @@
         '  </form>' +
         '</td>' +
         '<td>' +
-        '  <strong>' + escapeHtml(key) + ':</strong> ' + doneHtml +
+        '  <strong>' + escapeHtml(dispKey) + ':</strong> ' + doneHtml +
         '</td>' +
         '<td class="actions">' +
         '  <a href="/update?id=' + escapeHtml(id) + '" title="Edit" aria-label="Edit">✏️</a>' +
@@ -273,6 +310,8 @@
         return;
       }
       var key = rec.key || rec.Key || '';
+      var owner = rec.owner || '';
+      var dispKey = (owner && owner !== currentUser) ? owner + '/' + key : key;
       var text = rec.text || rec.Text || '';
       var done = rec.done || rec.Done || false;
       var doneHtml = done ? '<span class="done-line">' + escapeHtml(text) + '</span>' : escapeHtml(text);
@@ -288,7 +327,7 @@
         '  </form>' +
         '</td>' +
         '<td>' +
-        '  <strong>' + escapeHtml(key) + ':</strong> ' + doneHtml +
+        '  <strong>' + escapeHtml(dispKey) + ':</strong> ' + doneHtml +
         '</td>' +
         '<td class="actions">' +
         '  <a href="/update?id=' + escapeHtml(id) + '" title="Edit" aria-label="Edit">✏️</a>' +
@@ -317,6 +356,150 @@
         .replace(/'/g, '&#039;');
     }
 
+    function rawKey(key) {
+      var i = String(key).indexOf('/');
+      return i !== -1 ? String(key).substring(i + 1) : String(key);
+    }
+
+    function isShared(key) {
+      return String(key).indexOf('/') !== -1;
+    }
+
+    function updateRenameButton() {
+      var select = document.getElementById('listSelect');
+      var btn = document.getElementById('renameBtn');
+      if (btn) {
+        btn.disabled = isShared(select.value);
+      }
+    }
+
+    function displayKey(key) {
+      return keyDisplay[key] || key;
+    }
+
+    function updateKeyDisplay() {
+      if (!todoBody) return;
+      var rows = Array.from(todoBody.querySelectorAll('tr[data-id]'));
+      rows.forEach(function (row) {
+        var cell = row.querySelector('td:nth-child(2) strong');
+        if (!cell) return;
+        var text = cell.textContent || '';
+        var m = text.match(/^([^:]*):$/);
+        if (!m) return;
+        var bare = m[1];
+        var disp = displayKey(bare);
+        if (disp !== bare) {
+          cell.textContent = disp + ':';
+        }
+      });
+    }
+
+    function loadLists() {
+      fetch('/keysindatastore?datastore=' + encodeURIComponent('{{.Datastore}}'))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          var keys = [];
+          if (data.keys && Array.isArray(data.keys)) {
+            data.keys.forEach(function(k) {
+              if (k && k !== '') keys.push(k);
+            });
+          }
+          keys.sort();
+          keyDisplay = {};
+          keys.forEach(function(key) {
+            var bare = rawKey(key);
+            keyDisplay[bare] = key;
+          });
+          var select = document.getElementById('listSelect');
+          var addKeyInput = document.getElementById('addKeyInput');
+          select.innerHTML = '';
+          keys.forEach(function(key) {
+            var opt = document.createElement('option');
+            opt.value = key;
+            opt.textContent = key;
+            if (isShared(key)) {
+              var owner = String(key).substring(0, String(key).indexOf('/'));
+              opt.title = 'Shared list owned by ' + owner + ' - only the owner can rename';
+            }
+            select.appendChild(opt);
+          });
+          if (select.value && addKeyInput) {
+            addKeyInput.value = rawKey(select.value);
+          }
+          updateRenameButton();
+          updateKeyDisplay();
+          select.addEventListener('change', function() {
+            if (addKeyInput) {
+              addKeyInput.value = rawKey(select.value);
+            }
+            updateRenameButton();
+          });
+        })
+        .catch(function(err) { console.error('load lists:', err); });
+    }
+
+    window.openRenameModal = function openRenameModal() {
+      var select = document.getElementById('listSelect');
+      var oldKey = select.value;
+      if (!oldKey) return;
+      if (isShared(oldKey)) {
+        document.getElementById('renameError').textContent = 'Only the owner can rename a shared list';
+        document.getElementById('renameError').style.display = 'block';
+        document.getElementById('renameSuccess').style.display = 'none';
+        return;
+      }
+      document.getElementById('renameOldKey').value = oldKey;
+      document.getElementById('renameNewKey').value = '';
+      document.getElementById('renameError').style.display = 'none';
+      document.getElementById('renameSuccess').style.display = 'none';
+      document.getElementById('renameModal').style.display = 'block';
+      document.getElementById('modalOverlay').style.display = 'block';
+      document.getElementById('renameNewKey').focus();
+    }
+
+    window.closeRenameModal = function closeRenameModal() {
+      document.getElementById('renameModal').style.display = 'none';
+      document.getElementById('modalOverlay').style.display = 'none';
+    }
+
+    window.doRename = function doRename() {
+      var oldKey = rawKey(document.getElementById('renameOldKey').value);
+      var newKey = document.getElementById('renameNewKey').value.trim();
+      var errEl = document.getElementById('renameError');
+      var okEl = document.getElementById('renameSuccess');
+      if (!oldKey || !newKey) {
+        errEl.textContent = 'Please enter a new name';
+        errEl.style.display = 'block';
+        okEl.style.display = 'none';
+        return;
+      }
+      errEl.style.display = 'none';
+      okEl.style.display = 'none';
+      fetch('/rename', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'old_key=' + encodeURIComponent(oldKey) + '&new_key=' + encodeURIComponent(newKey)
+      })
+      .then(function(r) {
+        if (!r.ok) return r.text().then(function(t) { throw new Error(t); });
+        return r.text();
+      })
+      .then(function() {
+        okEl.textContent = 'List renamed successfully';
+        okEl.style.display = 'block';
+        setTimeout(function() {
+          closeRenameModal();
+          window.location.href = '/list?message=renamed';
+        }, 1000);
+      })
+      .catch(function(e) {
+        errEl.textContent = e.message || 'Rename failed';
+        errEl.style.display = 'block';
+        okEl.style.display = 'none';
+      });
+    }
+
+    loadLists();
     connectWS();
   })();
 </script>

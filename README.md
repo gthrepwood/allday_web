@@ -92,7 +92,7 @@ Or use `./start.sh` (gofmt + vet + test, then start the app).
 ## Docker
 
 - `Dockerfile` — multi-stage build, distroless runtime image
-- `docker_push.sh` — bump `VERSION`, build & push to `docker.io/gthrepwood/allday_web`
+- `docker-push.sh` — bump `VERSION`, build & push to `docker.io/gthrepwood/allday_web`
 - `compose.yaml` — Docker Compose example for Unraid
 
 ### Docker Compose (Unraid)
@@ -125,7 +125,7 @@ services:
 
 ```sh
 docker login
-./docker_push.sh   # bumps VERSION, pushes :<version> and :latest
+./docker-push.sh   # bumps VERSION, pushes :<version> and :latest
 ```
 
 ### Update on Unraid

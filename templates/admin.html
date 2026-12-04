@@ -65,7 +65,7 @@
       <label>Password</label>
       <input name="password" id="nu_password" required type="password">
     </div>
-    <button type="button" onclick="callBackend('/newuser', 'POST', {'token': getToken(), 'username': document.getElementById('nu_username').value, 'password': document.getElementById('nu_password').value})">Create account</button>
+    <button type="button" onclick="callNewUser()">Create account</button>
   </div>
 
   <div class="card">
@@ -238,6 +238,31 @@
       init.body = JSON.stringify({ path: path, method: method || 'POST' });
     }
     fetch('/admin/call', init).then(function (resp) {
+      return resp.text().then(function (text) {
+        showResult('Status: ' + resp.status + '\n' + text);
+      });
+    }).catch(function (err) {
+      showResult('Error: ' + err);
+    });
+  };
+
+  window.callNewUser = function () {
+    showResult('Calling /newuser...');
+    var token = getToken();
+    if (!token) {
+      showResult('Please enter admin token first.');
+      return;
+    }
+    var body = {
+      token: token,
+      username: document.getElementById('nu_username').value,
+      password: document.getElementById('nu_password').value
+    };
+    fetch('/newuser', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (resp) {
       return resp.text().then(function (text) {
         showResult('Status: ' + resp.status + '\n' + text);
       });
