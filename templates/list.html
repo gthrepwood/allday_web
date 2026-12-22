@@ -64,6 +64,7 @@
   <div class="nav">
     <a href="/list" class="btn">List</a>
     <a href="/add" class="btn">+ Add</a>
+    <select id="listSelect" style="width: auto; min-width: 180px; padding: 8px 10px;"></select>
     <form method="post" action="/removeCompleted" style="display:inline;margin:0">
       <button type="button" class="btn ghost" onclick="if(confirm('Remove all completed items?'))this.form.submit()">Remove checked</button>
     </form>
@@ -77,13 +78,9 @@
 
   <div class="card">
     <h2>Todo list</h2>
-    <div class="row" style="margin-bottom: 12px;">
-      <label>List</label>
-      <span style="width: auto; min-width: 200px; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; background: #f3f4f6; color: #374151;">{{.Datastore}}</span>
-    </div>
     <form method="post" action="/add">
       <div class="row">
-        <input name="key" value="list" hidden>
+        <input name="key" value="list" hidden id="addKeyInput">
         <label>Todo text</label>
         <input name="text" required autofocus>
         <button type="submit">Add</button>
@@ -96,7 +93,7 @@
     <tr><th style="width:40px">Done</th><th>Todo</th><th style="width:120px">Actions</th></tr>
     <tbody id="todoBody">
     {{range .Items}}
-    <tr data-id="{{.ID}}">
+    <tr data-id="{{.ID}}" data-key="{{.Key}}">
       <td style="width:40px">
         <form method="post" action="/toggle" style="display:inline;margin:0" data-id="{{.ID}}">
           <input type="hidden" name="id" value="{{.ID}}">
@@ -127,7 +124,10 @@
     var todoBody = document.getElementById('todoBody');
     var emptyState = document.getElementById('emptyState');
     var todoTable = document.getElementById('todoTable');
+    var listSelect = document.getElementById('listSelect');
+    var addKeyInput = document.getElementById('addKeyInput');
     var currentUser = '{{.Username}}';
+    var selectedKey = '';
     var ws = null;
     var reconnectTimeout = null;
 
@@ -213,6 +213,7 @@
 
     function addRow(rec) {
       if (!rec || !rec.id && !rec.ID) return;
+      if (selectedKey && rec.key && rec.key !== selectedKey) return;
       var id = rec.id || rec.ID;
       if (document.querySelector('#todoBody tr[data-id="' + id + '"]')) return;
 
@@ -281,6 +282,7 @@
 
     function updateRow(rec) {
       if (!rec || !rec.id && !rec.ID) return;
+      if (selectedKey && rec.key && rec.key !== selectedKey) return;
       var id = rec.id || rec.ID;
       var tr = document.querySelector('#todoBody tr[data-id="' + id + '"]');
       if (!tr) {
@@ -334,6 +336,52 @@
         .replace(/'/g, '&#039;');
     }
 
+    function filterTable() {
+      if (!todoBody || !listSelect) return;
+      selectedKey = listSelect.value;
+      var rows = Array.from(todoBody.querySelectorAll('tr[data-id]'));
+      var visible = 0;
+      rows.forEach(function (row) {
+        var rowKey = row.getAttribute('data-key') || '';
+        var match = !selectedKey || rowKey === selectedKey;
+        if (match) { row.style.display = ''; visible++; }
+        else { row.style.display = 'none'; }
+      });
+      if (emptyState) { emptyState.style.display = visible ? 'none' : 'block'; }
+      if (todoTable) { todoTable.style.display = visible ? '' : 'none'; }
+      if (addKeyInput) { addKeyInput.value = selectedKey; }
+    }
+
+    function loadLists() {
+      fetch('/keysindatastore?datastore=' + encodeURIComponent('{{.Datastore}}'))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          var keys = [];
+          if (data.keys && Array.isArray(data.keys)) {
+            data.keys.forEach(function(k) {
+              if (k && k !== '') keys.push(k);
+            });
+          }
+          keys.sort();
+          listSelect.innerHTML = '';
+          keys.forEach(function(key) {
+            var opt = document.createElement('option');
+            opt.value = key;
+            opt.textContent = key;
+            listSelect.appendChild(opt);
+          });
+          if (keys.length) {
+            listSelect.value = keys[0];
+          } else {
+            listSelect.value = '';
+          }
+          filterTable();
+          listSelect.addEventListener('change', filterTable);
+        })
+        .catch(function(err) { console.error('load lists:', err); });
+    }
+
+    loadLists();
     connectWS();
   })();
 </script>
