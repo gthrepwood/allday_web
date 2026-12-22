@@ -17,6 +17,7 @@ services:
       LOG_REQUEST: "${LOG_REQUEST:-off}"
       LOG_WS_EVENTS: "${LOG_WS_EVENTS:-false}"
       TZ: "${TZ:-UTC}"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     labels:
       net.unraid.docker.webui: "http://[IP]:[PORT:8082]"
       net.unraid.docker.icon: "https://raw.githubusercontent.com/gthrepwood/allday_web/main/icon.png"
