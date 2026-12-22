@@ -127,7 +127,7 @@
     var listSelect = document.getElementById('listSelect');
     var addKeyInput = document.getElementById('addKeyInput');
     var currentUser = '{{.Username}}';
-    var selectedKey = '';
+    var selectedKey = localStorage.getItem('allday_list_key') || '';
     var ws = null;
     var reconnectTimeout = null;
 
@@ -370,13 +370,25 @@
             opt.textContent = key;
             listSelect.appendChild(opt);
           });
-          if (keys.length) {
+          // Restore the previously selected list so toggling an item doesn't
+          // forget which list was selected after a page reload.
+          var storedKey = localStorage.getItem('allday_list_key');
+          if (keys.indexOf(storedKey) !== -1) {
+            listSelect.value = storedKey;
+            selectedKey = storedKey;
+          } else if (keys.length) {
             listSelect.value = keys[0];
+            selectedKey = keys[0];
           } else {
             listSelect.value = '';
+            selectedKey = '';
           }
           filterTable();
-          listSelect.addEventListener('change', filterTable);
+          listSelect.addEventListener('change', function() {
+            selectedKey = listSelect.value;
+            localStorage.setItem('allday_list_key', selectedKey);
+            filterTable();
+          });
         })
         .catch(function(err) { console.error('load lists:', err); });
     }
