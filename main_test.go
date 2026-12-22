@@ -788,6 +788,252 @@ func TestToggleHandlerSuccess(t *testing.T) {
 	}
 }
 
+func TestTogglePreservesNotesEmojiColor(t *testing.T) {
+	origBaseURL := baseURL
+	var addBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/getdatastore":
+			io.WriteString(w, `{"datastore":"todo","records":[{"id":"k","key":"k","value":"{\"text\":\"k\",\"done\":false,\"notes\":\"buy milk\",\"emoji\":\"\u26a1\",\"color\":5}","added_at":"2026-01-01T00:00:00Z"}]}`)
+		case "/delete":
+			io.WriteString(w, `{"deleted":1}`)
+		case "/addkey":
+			b, _ := io.ReadAll(r.Body)
+			addBody = string(b)
+			io.WriteString(w, `{"count":1}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	baseURL = server.URL
+	defer func() { baseURL = origBaseURL }()
+
+	mu.Lock()
+	sessions["a"] = &session{Username: "a", Token: "t"}
+	mu.Unlock()
+
+	form := url.Values{}
+	form.Set("id", "k")
+	form.Set("done", "true")
+	req := httptest.NewRequest(http.MethodPost, "/toggle", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "a"})
+	w := httptest.NewRecorder()
+	toggleHandler(w, req)
+
+	if w.Code != http.StatusFound {
+		t.Fatalf("expected redirect, got %d", w.Code)
+	}
+	var outer map[string]interface{}
+	if err := json.Unmarshal([]byte(addBody), &outer); err != nil {
+		t.Fatalf("addkey body not JSON: %s err=%v", addBody, err)
+	}
+	var val map[string]interface{}
+	if err := json.Unmarshal([]byte(outer["value"].(string)), &val); err != nil {
+		t.Fatalf("addkey value not JSON: %s err=%v", outer["value"], err)
+	}
+	if val["done"] != true {
+		t.Fatalf("expected done true, got %v", val["done"])
+	}
+	if val["text"] != "k" {
+		t.Fatalf("expected text 'k', got %v", val["text"])
+	}
+	if val["notes"] != "buy milk" {
+		t.Fatalf("expected notes 'buy milk', got %v", val["notes"])
+	}
+	if val["emoji"] != "\u26a1" {
+		t.Fatalf("expected emoji, got %v", val["emoji"])
+	}
+	if val["color"] != float64(5) {
+		t.Fatalf("expected color number 5, got %v (%T)", val["color"], val["color"])
+	}
+}
+
+func TestToggleUpdatesInPlaceIncludesId(t *testing.T) {
+	origBaseURL := baseURL
+	var addBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/getdatastore":
+			io.WriteString(w, `{"datastore":"todo","records":[{"id":"keep-id","key":"k","value":"{\"text\":\"k\",\"done\":false}","added_at":"2026-01-01T00:00:00Z"}]}`)
+		case "/addkey":
+			b, _ := io.ReadAll(r.Body)
+			addBody = string(b)
+			io.WriteString(w, `{"count":1}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	baseURL = server.URL
+	defer func() { baseURL = origBaseURL }()
+
+	mu.Lock()
+	sessions["a"] = &session{Username: "a", Token: "t"}
+	mu.Unlock()
+
+	form := url.Values{}
+	form.Set("id", "keep-id")
+	form.Set("done", "true")
+	req := httptest.NewRequest(http.MethodPost, "/toggle", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "a"})
+	w := httptest.NewRecorder()
+	toggleHandler(w, req)
+
+	if w.Code != http.StatusFound {
+		t.Fatalf("expected redirect, got %d", w.Code)
+	}
+	var outer map[string]interface{}
+	if err := json.Unmarshal([]byte(addBody), &outer); err != nil {
+		t.Fatalf("addkey body not JSON: %s err=%v", addBody, err)
+	}
+	if id, ok := outer["id"].(string); !ok || id != "keep-id" {
+		t.Fatalf("expected addkey to include id 'keep-id' to update in place, got id=%v (present=%v)", outer["id"], ok)
+	}
+	// Ensure the value JSON still has the toggled done=true and preserved text.
+	var val map[string]interface{}
+	if err := json.Unmarshal([]byte(outer["value"].(string)), &val); err != nil {
+		t.Fatalf("addkey value not JSON: %s err=%v", outer["value"], err)
+	}
+	if val["done"] != true {
+		t.Fatalf("expected done true after toggle, got %v", val["done"])
+	}
+	if val["text"] != "k" {
+		t.Fatalf("expected text 'k' preserved, got %v", val["text"])
+	}
+}
+
+func TestUpdatePreservesTypes(t *testing.T) {
+	origBaseURL := baseURL
+	var addBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/getdatastore":
+			io.WriteString(w, `{"datastore":"todo","records":[{"id":"old-id","key":"k","value":"{\"text\":\"old\",\"done\":true,\"notes\":\"x\",\"emoji\":\"y\",\"color\":1}","added_at":"2026-01-01T00:00:00Z"}]}`)
+		case "/delete":
+			io.WriteString(w, `{"deleted":1}`)
+		case "/addkey":
+			b, _ := io.ReadAll(r.Body)
+			addBody = string(b)
+			io.WriteString(w, `{"count":1}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	baseURL = server.URL
+	defer func() { baseURL = origBaseURL }()
+
+	mu.Lock()
+	sessions["a"] = &session{Username: "a", Token: "t"}
+	mu.Unlock()
+	if err := parseTemplatesForTest(); err != nil {
+		t.Fatalf("parse templates: %v", err)
+	}
+
+	form := url.Values{}
+	form.Set("old_id", "old-id")
+	form.Set("text", "42")
+	form.Set("notes", "100")
+	form.Set("emoji", "z")
+	form.Set("color", "16644283")
+	req := httptest.NewRequest(http.MethodPost, "/update", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "a"})
+	w := httptest.NewRecorder()
+	updateHandler(w, req)
+
+	if w.Code != http.StatusFound {
+		t.Fatalf("expected redirect, got %d", w.Code)
+	}
+	var outer map[string]interface{}
+	if err := json.Unmarshal([]byte(addBody), &outer); err != nil {
+		t.Fatalf("addkey body not JSON: %s err=%v", addBody, err)
+	}
+	var val map[string]interface{}
+	if err := json.Unmarshal([]byte(outer["value"].(string)), &val); err != nil {
+		t.Fatalf("addkey value not JSON: %s err=%v", outer["value"], err)
+	}
+	if val["text"] != "42" {
+		t.Fatalf("expected text string '42', got %v (%T)", val["text"], val["text"])
+	}
+	if val["notes"] != "100" {
+		t.Fatalf("expected notes string '100', got %v (%T)", val["notes"], val["notes"])
+	}
+	if val["emoji"] != "z" {
+		t.Fatalf("expected emoji string 'z', got %v", val["emoji"])
+	}
+	if val["color"] != float64(16644283) {
+		t.Fatalf("expected color number 16644283, got %v (%T)", val["color"], val["color"])
+	}
+	if val["done"] != false {
+		t.Fatalf("expected done false when unchecked, got %v", val["done"])
+	}
+}
+
+func TestUpdateUncheckDone(t *testing.T) {
+	origBaseURL := baseURL
+	var addBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/getdatastore":
+			io.WriteString(w, `{"datastore":"todo","records":[{"id":"old-id","key":"k","value":"{\"text\":\"old\",\"done\":true,\"notes\":\"x\"}","added_at":"2026-01-01T00:00:00Z"}]}`)
+		case "/delete":
+			io.WriteString(w, `{"deleted":1}`)
+		case "/addkey":
+			b, _ := io.ReadAll(r.Body)
+			addBody = string(b)
+			io.WriteString(w, `{"count":1}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	baseURL = server.URL
+	defer func() { baseURL = origBaseURL }()
+
+	mu.Lock()
+	sessions["a"] = &session{Username: "a", Token: "t"}
+	mu.Unlock()
+	if err := parseTemplatesForTest(); err != nil {
+		t.Fatalf("parse templates: %v", err)
+	}
+
+	form := url.Values{}
+	form.Set("old_id", "old-id")
+	form.Set("text", "old")
+	form.Set("notes", "x")
+	req := httptest.NewRequest(http.MethodPost, "/update", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "a"})
+	w := httptest.NewRecorder()
+	updateHandler(w, req)
+
+	if w.Code != http.StatusFound {
+		t.Fatalf("expected redirect, got %d", w.Code)
+	}
+	var outer map[string]interface{}
+	if err := json.Unmarshal([]byte(addBody), &outer); err != nil {
+		t.Fatalf("addkey body not JSON: %s err=%v", addBody, err)
+	}
+	var val map[string]interface{}
+	if err := json.Unmarshal([]byte(outer["value"].(string)), &val); err != nil {
+		t.Fatalf("addkey value not JSON: %s err=%v", outer["value"], err)
+	}
+	if _, ok := val["done"]; !ok {
+		t.Fatal("expected done key to be present")
+	}
+	if val["done"] != false {
+		t.Fatalf("expected done false when unchecked, got %v", val["done"])
+	}
+}
+
 func TestRender(t *testing.T) {
 	if err := parseTemplatesForTest(); err != nil {
 		t.Fatalf("parse templates: %v", err)
@@ -1085,6 +1331,74 @@ func TestFullFlow(t *testing.T) {
 	}
 	if got := countItems(t, "buy bread"); got != 0 {
 		t.Fatalf("delete: expected 0 items 'buy bread', got %d", got)
+	}
+}
+
+func TestRemoveCompletedHandlerSuccess(t *testing.T) {
+	origBaseURL := baseURL
+	var deleteIDs []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/getdatastore":
+			io.WriteString(w, `{"datastore":"todo","records":[`+
+				`{"id":"keep1","key":"k","value":"{\"text\":\"keep\",\"done\":false}","added_at":"2026-01-01T00:00:00Z"},`+
+				`{"id":"rm1","key":"k","value":"{\"text\":\"rm1\",\"done\":true}","added_at":"2026-01-01T00:00:00Z"},`+
+				`{"id":"rm2","key":"k","value":"{\"text\":\"rm2\",\"done\":true}","added_at":"2026-01-01T00:00:00Z"},`+
+				`{"id":"strdone","key":"k","value":"{\"text\":\"str\",\"done\":\"true\"}","added_at":"2026-01-01T00:00:00Z"}]}`)
+		case "/delete":
+			b, _ := io.ReadAll(r.Body)
+			var req struct {
+				ID string `json:"id"`
+			}
+			json.Unmarshal(b, &req)
+			deleteIDs = append(deleteIDs, req.ID)
+			io.WriteString(w, `{"deleted":1}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	baseURL = server.URL
+	defer func() { baseURL = origBaseURL }()
+
+	mu.Lock()
+	sessions["rc"] = &session{Username: "a", Token: "t"}
+	mu.Unlock()
+
+	req := httptest.NewRequest(http.MethodPost, "/removeCompleted", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "rc"})
+	w := httptest.NewRecorder()
+	removeCompletedHandler(w, req)
+
+	if w.Code != http.StatusFound {
+		t.Fatalf("expected redirect, got %d", w.Code)
+	}
+	if w.Header().Get("Location") != "/list?message=removed completed" {
+		t.Fatalf("expected /list?message=removed completed, got %s", w.Header().Get("Location"))
+	}
+
+	if len(deleteIDs) != 3 {
+		t.Fatalf("expected 3 deletes, got %d: %v", len(deleteIDs), deleteIDs)
+	}
+	for _, id := range deleteIDs {
+		switch id {
+		case "rm1", "rm2", "strdone":
+		default:
+			t.Fatalf("expected to delete completed item, got id %q", id)
+		}
+	}
+}
+
+func TestRemoveCompletedHandlerWrongMethod(t *testing.T) {
+	sessions["x"] = &session{Username: "a", Token: "t"}
+
+	req := httptest.NewRequest(http.MethodGet, "/removeCompleted", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "x"})
+	w := httptest.NewRecorder()
+	removeCompletedHandler(w, req)
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405, got %d", w.Code)
 	}
 }
 

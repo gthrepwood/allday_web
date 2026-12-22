@@ -145,6 +145,7 @@ func main() {
 	mux.HandleFunc("/add", addHandler)
 	mux.HandleFunc("/update", updateHandler)
 	mux.HandleFunc("/delete", deleteHandler)
+	mux.HandleFunc("/removeCompleted", requireAuth(removeCompletedHandler))
 	mux.HandleFunc("/rename", renameHandler)
 	mux.HandleFunc("/toggle", toggleHandler)
 	mux.HandleFunc("/logout", logoutHandler)
@@ -661,24 +662,37 @@ func valueToMap(val string) map[string]string {
 	return fields
 }
 
-func mapToValue(fields map[string]string) string {
-	out := make(map[string]interface{})
-	for k, v := range fields {
+func buildTodoValue(origValue string, fields map[string]string) (string, error) {
+	orig := map[string]interface{}{}
+	if origValue != "" {
+		if err := json.Unmarshal([]byte(origValue), &orig); err != nil {
+			orig = map[string]interface{}{}
+		}
+	}
+	done := false
+	if v, ok := fields["done"]; ok {
 		if b, err := strconvBool(v); err == nil {
-			out[k] = b
-			continue
+			done = b
 		}
+	}
+	orig["done"] = done
+	for _, k := range []string{"text", "notes", "emoji"} {
+		if v, ok := fields[k]; ok {
+			orig[k] = v
+		}
+	}
+	if v, ok := fields["color"]; ok {
 		if n, err := strconvAtoi(v); err == nil {
-			out[k] = n
-			continue
+			orig["color"] = n
+		} else {
+			orig["color"] = v
 		}
-		out[k] = v
 	}
-	jb, err := json.Marshal(out)
+	jb, err := json.Marshal(orig)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return string(jb)
+	return string(jb), nil
 }
 
 func strconvBool(s string) (bool, error) {
@@ -721,10 +735,15 @@ func addHandler(w http.ResponseWriter, r *http.Request) {
 	if key == "" {
 		key = "list"
 	}
+	newValue, err := buildTodoValue("", map[string]string{"text": text, "done": "false"})
+	if err != nil {
+		render(w, "add.html", pageData{Error: fmt.Sprintf("build value failed: %v", err)})
+		return
+	}
 	body, err := doRequest(http.MethodPost, "/addkey", s.Token, map[string]string{
 		"datastore": datastore,
 		"key":       key,
-		"value":     mapToValue(map[string]string{"text": text, "done": "false"}),
+		"value":     newValue,
 	})
 	if err != nil {
 		render(w, "add.html", pageData{Error: fmt.Sprintf("add failed: %v", err)})
@@ -803,9 +822,11 @@ func updateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := ""
+	origValue := ""
 	for _, rec := range dr.Records {
 		if rec.ID == oldID {
 			key = rec.Key
+			origValue = rec.Value
 			break
 		}
 	}
@@ -820,7 +841,11 @@ func updateHandler(w http.ResponseWriter, r *http.Request) {
 		render(w, "update.html", pageData{Error: fmt.Sprintf("delete old failed: %v", err), ID: oldID})
 		return
 	}
-	newValue := mapToValue(fields)
+	newValue, err := buildTodoValue(origValue, fields)
+	if err != nil {
+		render(w, "update.html", pageData{Error: fmt.Sprintf("build value failed: %v", err), ID: oldID})
+		return
+	}
 	if _, err := doRequest(http.MethodPost, "/addkey", s.Token, map[string]string{
 		"datastore": datastore,
 		"key":       key,
@@ -873,6 +898,55 @@ func deleteHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("delete result: %s", body)
 	http.Redirect(w, r, "/list?message=deleted", http.StatusFound)
+}
+
+func removeCompletedHandler(w http.ResponseWriter, r *http.Request) {
+	s := currentSession(r)
+	if s == nil {
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	body, err := doRequest(http.MethodGet, "/getdatastore?datastore="+datastore, s.Token, nil)
+	if err != nil {
+		render(w, "list.html", listData{Items: nil, pageData: pageData{Error: fmt.Sprintf("load failed: %v", err)}})
+		return
+	}
+	var dr datastoreResp
+	if err := json.Unmarshal(body, &dr); err != nil {
+		render(w, "list.html", listData{Items: nil, pageData: pageData{Error: fmt.Sprintf("invalid load: %v", err)}})
+		return
+	}
+
+	for _, rec := range dr.Records {
+		var tv struct {
+			Done interface{} `json:"done"`
+		}
+		if err := json.Unmarshal([]byte(rec.Value), &tv); err != nil || tv.Done == nil {
+			continue
+		}
+		var done bool
+		switch v := tv.Done.(type) {
+		case bool:
+			done = v
+		case string:
+			done = strings.EqualFold(v, "true") || v == "1"
+		case float64:
+			done = v != 0
+		}
+		if done {
+			doRequest(http.MethodDelete, "/delete", s.Token, map[string]string{
+				"datastore": datastore,
+				"id":        rec.ID,
+			})
+		}
+	}
+
+	http.Redirect(w, r, "/list?message=removed completed", http.StatusFound)
 }
 
 func renameHandler(w http.ResponseWriter, r *http.Request) {
@@ -936,10 +1010,12 @@ func toggleHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item := todoItem{ID: id}
+	origValue := ""
 	found := false
 	for _, rec := range dr.Records {
 		if rec.ID == id {
 			item = recordToItem(rec)
+			origValue = rec.Value
 			found = true
 			break
 		}
@@ -949,22 +1025,23 @@ func toggleHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item.Done = done
-	// Delete by id (unique), then re-add with same key but toggled done.
-	// Using /update with key would update ALL records sharing that key.
-	if _, err := doRequest(http.MethodDelete, "/delete", s.Token, map[string]string{
-		"datastore": datastore,
-		"id":        id,
-	}); err != nil {
-		http.Error(w, fmt.Sprintf("delete old failed: %v", err), http.StatusInternalServerError)
+	// Update the existing record in place by id, so toggling does not create a new todo.
+	// /addkey with an id updates that record; without an id it would create a new one.
+	// /update by key would update ALL records sharing that key, so we use /addkey+id.
+	fields := map[string]string{
+		"text": item.Text,
+		"done": fmt.Sprintf("%v", item.Done),
+	}
+	newValue, err := buildTodoValue(origValue, fields)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("toggle failed: %v", err), http.StatusInternalServerError)
 		return
 	}
 	if _, err := doRequest(http.MethodPost, "/addkey", s.Token, map[string]string{
 		"datastore": datastore,
 		"key":       item.Key,
-		"value": mapToValue(map[string]string{
-			"text": item.Text,
-			"done": fmt.Sprintf("%v", item.Done),
-		}),
+		"value":     newValue,
+		"id":        item.ID,
 	}); err != nil {
 		http.Error(w, fmt.Sprintf("toggle failed: %v", err), http.StatusInternalServerError)
 		return
